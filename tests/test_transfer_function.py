@@ -211,14 +211,24 @@ class TestSafeBlockTime:
 
     @pytest.mark.parametrize(
         "timestamps",
-        [[""], ["08"], None],
-        ids=["empty", "malformed", "none"],
+        [[""], None],
+        ids=["empty", "none"],
     )
     def test_invalid_timestamps_give_nan(self, make_block, timestamps):
-        """Empty, malformed or missing timestamps give NaN."""
+        """Empty or missing timestamps give NaN."""
         block = make_block(timestamps=timestamps)
         with pytest.warns(UserWarning, match="Could not determine"):
             result = _safe_block_time(block)
+        assert np.isnan(result)
+
+    def test_malformed_timestamp_gives_nan(self, make_block):
+        """A malformed timestamp is reported, then gives NaN."""
+        block = make_block(timestamps=["08"])
+        with pytest.warns(UserWarning) as record:
+            result = _safe_block_time(block)
+        messages = [str(w.message) for w in record]
+        assert any("Skipping invalid" in m for m in messages)
+        assert any("Could not determine" in m for m in messages)
         assert np.isnan(result)
 
 

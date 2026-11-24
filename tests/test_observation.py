@@ -67,6 +67,17 @@ def cal_block(sample_directory):
     )
 
 
+def _write_timed_cubes(directory, cube, wavelengths, times, first=7001):
+    """Write one cube per TIME-OBS value, numbered from ``first``."""
+    for k, time_obs in enumerate(times):
+        write_test_cube(
+            directory / f"cube_lm_251108_{first + k:06d}.fits",
+            cube,
+            wavelengths,
+            extra_header={"TIME-OBS": time_obs},
+        )
+
+
 class TestBlockType:
     """Tests for the BlockType enum."""
 
@@ -1418,24 +1429,91 @@ class TestHeaderMetadata:
         sample_cube,
         sample_wavelengths,
     ):
-        """Malformed timestamps excluded from mean."""
-        for i, num in enumerate([7001, 7002]):
-            filepath = tmp_path / f"cube_lm_251108_{num:06d}.fits"
-            ts = "10:00:00.000" if i == 0 else "BADTIME"
-            write_test_cube(
-                filepath,
-                sample_cube,
-                sample_wavelengths,
-                extra_header={"TIME-OBS": ts},
-            )
+        """Malformed timestamps are blanked at load and excluded."""
+        _write_timed_cubes(
+            tmp_path,
+            sample_cube,
+            sample_wavelengths,
+            ["10:00:00.000", "BADTIME"],
+        )
+        block = ObservingBlock(
+            "SCI", "test", tmp_path, file_range=(7001, 7002)
+        )
+        with pytest.warns(UserWarning, match="invalid.*TIME-OBS"):
+            block.load()
+        assert block.timestamps[1] == ""
+        block.stack_frames(group_size=2)
+        assert block.timestamps[0] == "10:00:00.000"
 
+    def test_invalid_time_warns_and_stores_empty(
+        self,
+        tmp_path,
+        sample_cube,
+        sample_wavelengths,
+    ):
+        """Warn and use empty string when TIME-OBS is invalid."""
+        _write_timed_cubes(
+            tmp_path, sample_cube, sample_wavelengths, ["BADTIME"]
+        )
+        block = ObservingBlock(
+            "SCI", "test", tmp_path, file_range=(7001, 7001)
+        )
+        with pytest.warns(UserWarning, match="invalid.*TIME-OBS"):
+            block.load()
+        assert block.timestamps[0] == ""
+
+    @pytest.mark.parametrize(
+        ("times", "expected"),
+        [
+            (["23:59:00.000", "00:01:00.000"], "00:00:00.000"),
+            (["23:59:00.000", "00:03:00.000"], "00:01:00.000"),
+            (["23:58:00.000", "00:00:00.000"], "23:59:00.000"),
+        ],
+        ids=["at_midnight", "after_midnight", "before_midnight"],
+    )
+    def test_mean_timestamp_across_midnight(
+        self,
+        tmp_path,
+        sample_cube,
+        sample_wavelengths,
+        times,
+        expected,
+    ):
+        """Group means are unwrapped across midnight."""
+        _write_timed_cubes(tmp_path, sample_cube, sample_wavelengths, times)
         block = ObservingBlock(
             "SCI", "test", tmp_path, file_range=(7001, 7002)
         )
         block.load()
         block.stack_frames(group_size=2)
-        # "BADTIME" fails parsing, only "10:00:00.000" contributes.
-        assert block.timestamps[0] == "10:00:00.000"
+        assert block.timestamps[0] == expected
+
+    @pytest.mark.parametrize(
+        ("time_obs", "expected"),
+        [
+            ("08:00:59.9996", "08:01:00.000"),
+            ("23:59:59.9996", "00:00:00.000"),
+        ],
+        ids=["minute", "day"],
+    )
+    def test_mean_timestamp_rounds_to_ms(
+        self,
+        tmp_path,
+        sample_cube,
+        sample_wavelengths,
+        time_obs,
+        expected,
+    ):
+        """Rounding to milliseconds rolls over minutes and days."""
+        _write_timed_cubes(
+            tmp_path, sample_cube, sample_wavelengths, [time_obs]
+        )
+        block = ObservingBlock(
+            "SCI", "test", tmp_path, file_range=(7001, 7001)
+        )
+        block.load()
+        block.stack_frames(group_size=1)
+        assert block.timestamps[0] == expected
 
 
 class TestComplexVisibilities:
@@ -2177,6 +2255,35 @@ class TestObservationDate:
                 file_range=(5001, 5003),
                 observation_date=datetime.datetime(2024, 11, 8, 12, 30),
             )
+
+    @pytest.mark.parametrize(
+        ("times", "expected_day"),
+        [
+            (["23:59:00.000", "00:01:00.000"], 9),
+            (["23:58:00.000", "00:00:00.000"], 8),
+        ],
+        ids=["mean_after_midnight", "mean_before_midnight"],
+    )
+    def test_stacking_follows_midnight(
+        self,
+        tmp_path,
+        sample_cube,
+        sample_wavelengths,
+        times,
+        expected_day,
+    ):
+        """Date advances if the first stacked time passes midnight."""
+        _write_timed_cubes(tmp_path, sample_cube, sample_wavelengths, times)
+        block = ObservingBlock(
+            "SCI",
+            "test",
+            tmp_path,
+            file_range=(7001, 7002),
+            observation_date="2026-11-08",
+        )
+        block.load()
+        block.stack_frames(group_size=2)
+        assert block.observation_date == datetime.date(2026, 11, expected_day)
 
 
 class TestExtractObservables:

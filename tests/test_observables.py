@@ -764,3 +764,29 @@ class TestFromBlockAndMask:
         """Created Observables passes validate."""
         obs = Observables.from_block_and_mask(mock_block, four_hole_mask)
         obs.validate()
+
+    def test_time_range_skips_invalid(self, mock_block, four_hole_mask):
+        """time_start/time_end are the first/last valid timestamps."""
+        mock_block.timestamps = np.array(
+            ["", "08:15:00.000", "08:20:00.000", ""], dtype=object
+        )
+        obs = Observables.from_block_and_mask(mock_block, four_hole_mask)
+        assert obs.time_start == "08:15:00.000"
+        assert obs.time_end == "08:20:00.000"
+
+    def test_time_range_empty_without_valid(self, mock_block, four_hole_mask):
+        """No valid timestamps give empty times and no MJD."""
+        mock_block.observation_date = None
+        mock_block.timestamps = np.array(["", ""], dtype=object)
+        obs = Observables.from_block_and_mask(mock_block, four_hole_mask)
+        assert obs.time_start == ""
+        assert obs.time_end == ""
+        assert obs.mjd is None
+
+    def test_date_without_valid_timestamps_raises(
+        self, mock_block, four_hole_mask
+    ):
+        """A date without valid timestamps raises ValueError."""
+        mock_block.timestamps = np.array(["", ""], dtype=object)
+        with pytest.raises(ValueError, match="no valid timestamps"):
+            Observables.from_block_and_mask(mock_block, four_hole_mask)

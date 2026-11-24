@@ -188,8 +188,10 @@ def _describe_block(index: int, block: "ObservingBlock") -> str:
 def _safe_block_time(block: "ObservingBlock") -> float:
     """Return the block mean time in seconds, or NaN on failure.
 
-    Wraps ``_get_block_mean_time_seconds``. Empty, malformed or
-    missing timestamps produce a ``UserWarning`` and NaN.
+    Wraps ``_get_block_mean_time_seconds``. Missing timestamps
+    (``None``) or timestamps without a valid entry produce a
+    ``UserWarning`` and NaN. Malformed entries are additionally
+    reported by the parser.
 
     Args:
         block: A loaded ObservingBlock.
@@ -200,7 +202,7 @@ def _safe_block_time(block: "ObservingBlock") -> float:
     """
     try:
         return _get_block_mean_time_seconds(block)
-    except (ValueError, IndexError, TypeError) as exc:
+    except (ValueError, TypeError) as exc:
         warnings.warn(
             "Could not determine the mean time of block "
             f"'{block.target}' ({block.block_type.value}): {exc}. "

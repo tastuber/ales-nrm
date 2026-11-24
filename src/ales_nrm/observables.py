@@ -7,6 +7,7 @@ import numpy as np
 
 from ales_nrm.utilities import (
     _compute_mean_mjd,
+    _split_valid_timestamps,
     rotate_points_2d,
 )
 
@@ -99,8 +100,10 @@ class Observables:
         mean_para_angle: Mean parallactic angle in degrees used for u,v.
         mjd: Mean MJD of the observing block (None if date
             unavailable).
-        time_start: First UT timestamp string of the block.
-        time_end: Last UT timestamp string of the block.
+        time_start: First valid UT timestamp of the block; empty if none
+            is valid.
+        time_end: Last valid UT timestamp of the block; empty if none is
+            valid.
         vis2: Squared visibilities, shape ``(n_baselines, n_wav)``.
         vis2_err: Uncertainties on vis2.
         vis2_flag: Boolean flags for vis2.
@@ -396,6 +399,10 @@ class Observables:
         Returns:
             An Observables instance with geometry and timing filled in,
             ready to receive observable arrays.
+
+        Raises:
+            ValueError: If ``block.observation_date`` is set but the
+                block has no valid timestamps.
         """
         mean_para_angle = float(np.mean(block.parallactic_angles))
 
@@ -477,9 +484,12 @@ class Observables:
                 )
             )
 
-        mjd = _compute_mean_mjd(block.observation_date, block.timestamps)
-        time_start = str(block.timestamps[0])
-        time_end = str(block.timestamps[-1])
+        valid, _ = _split_valid_timestamps(block.timestamps)
+        mjd = _compute_mean_mjd(
+            block.observation_date, np.array(valid, dtype=object)
+        )
+        time_start = valid[0] if valid else ""
+        time_end = valid[-1] if valid else ""
 
         block_type = block.block_type if hasattr(block, "block_type") else ""
 

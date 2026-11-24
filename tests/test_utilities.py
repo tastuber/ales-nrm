@@ -1,6 +1,7 @@
 """Tests for shared utility functions."""
 
 import datetime
+import warnings
 from unittest.mock import MagicMock
 
 import numpy as np
@@ -12,6 +13,7 @@ from ales_nrm.utilities import (
     _get_block_times,
     _parse_time_string_to_seconds,
     _parse_timestamps_to_seconds,
+    _split_valid_timestamps,
     _unwrap_block_times,
     ensure_odd,
     rotate_points_2d,
@@ -126,6 +128,44 @@ class TestParseTimeStringToSeconds:
         result = _parse_time_string_to_seconds("  12:00:00.000  ")
         assert result == pytest.approx(43200.0)
 
+    def test_hours_minutes_only(self):
+        """HH:MM without seconds is accepted."""
+        result = _parse_time_string_to_seconds("08:30")
+        assert result == pytest.approx(8 * 3600 + 30 * 60)
+
+    @pytest.mark.parametrize("time_str", ["", "12", "BADTIME", "08:xx"])
+    def test_invalid_raises_value_error(self, time_str):
+        """Unparsable strings raise ValueError."""
+        with pytest.raises(ValueError):
+            _parse_time_string_to_seconds(time_str)
+
+
+class TestSplitValidTimestamps:
+    """Tests for _split_valid_timestamps."""
+
+    def test_valid_entries_kept_in_order(self):
+        """Valid entries and their seconds are returned in order."""
+        stamps = np.array(["08:00:00.000", "08:30"], dtype=object)
+        valid, seconds = _split_valid_timestamps(stamps)
+        assert valid == ["08:00:00.000", "08:30"]
+        np.testing.assert_allclose(seconds, [28800.0, 30600.0])
+
+    def test_empty_skipped_silently(self):
+        """Empty placeholders are skipped without a warning."""
+        stamps = np.array(["", "08:00:00.000", "  "], dtype=object)
+        with warnings.catch_warnings():
+            warnings.simplefilter("error")
+            valid, seconds = _split_valid_timestamps(stamps)
+        assert valid == ["08:00:00.000"]
+        np.testing.assert_allclose(seconds, [28800.0])
+
+    def test_malformed_skipped_with_warning(self):
+        """Malformed entries are skipped with a warning."""
+        stamps = np.array(["BADTIME", "08:00:00.000"], dtype=object)
+        with pytest.warns(UserWarning, match="Skipping invalid.*BADTIME"):
+            valid, _ = _split_valid_timestamps(stamps)
+        assert valid == ["08:00:00.000"]
+
 
 class TestParseTimestampsToSeconds:
     """Tests for _parse_timestamps_to_seconds helper."""
@@ -166,6 +206,19 @@ class TestParseTimestampsToSeconds:
         stamps = np.array(["12:00:00.000"])
         result = _parse_timestamps_to_seconds(stamps)
         assert result[0] == pytest.approx(43200.0)
+
+    def test_invalid_skipped_before_unwrap(self):
+        """Invalid entries are skipped; crossing is still detected."""
+        stamps = np.array(["23:59:00.000", "", "00:01:00.000"], dtype=object)
+        result = _parse_timestamps_to_seconds(stamps)
+        np.testing.assert_allclose(result, [86340.0, 86460.0])
+
+    def test_all_invalid_gives_empty(self):
+        """No valid entry yields an empty float array."""
+        stamps = np.array(["", ""], dtype=object)
+        result = _parse_timestamps_to_seconds(stamps)
+        assert result.shape == (0,)
+        assert result.dtype == np.float64
 
 
 class TestComputeMeanMjd:
@@ -217,6 +270,27 @@ class TestComputeMeanMjd:
         mjd = _compute_mean_mjd(date, stamps)
         assert isinstance(mjd, float)
 
+    def test_empty_entries_skipped(self):
+        """Empty timestamps do not affect the mean."""
+        date = datetime.date(2023, 1, 1)
+        stamps = np.array(["", "12:00:00.000", ""], dtype=object)
+        mjd = _compute_mean_mjd(date, stamps)
+        assert mjd == pytest.approx(59945.5, abs=0.01)
+
+    def test_no_valid_timestamps_raises(self):
+        """A date without valid timestamps raises ValueError."""
+        date = datetime.date(2023, 1, 1)
+        stamps = np.array(["", ""], dtype=object)
+        with pytest.raises(ValueError, match="no valid timestamps"):
+            _compute_mean_mjd(date, stamps)
+
+    def test_no_date_does_not_parse(self):
+        """Without a date, timestamps are not inspected."""
+        stamps = np.array(["BADTIME"], dtype=object)
+        with warnings.catch_warnings():
+            warnings.simplefilter("error")
+            assert _compute_mean_mjd(None, stamps) is None
+
 
 class TestGetBlockMeanTimeSeconds:
     """Tests for _get_block_mean_time_seconds."""
@@ -247,6 +321,23 @@ class TestGetBlockMeanTimeSeconds:
         block = MagicMock()
         block.target = "test"
         block.timestamps = np.array([], dtype=object)
+        with pytest.raises(ValueError, match="no valid timestamps"):
+            _get_block_mean_time_seconds(block)
+
+    def test_empty_entries_skipped(self):
+        """Empty timestamps are excluded from the mean."""
+        block = MagicMock()
+        block.timestamps = np.array(
+            ["", "08:00:00.000", "08:10:00.000"], dtype=object
+        )
+        result = _get_block_mean_time_seconds(block)
+        assert result == pytest.approx(8 * 3600 + 5 * 60)
+
+    def test_all_empty_raises(self):
+        """Only empty timestamps raise ValueError."""
+        block = MagicMock()
+        block.target = "test"
+        block.timestamps = np.array(["", ""], dtype=object)
         with pytest.raises(ValueError, match="no valid timestamps"):
             _get_block_mean_time_seconds(block)
 

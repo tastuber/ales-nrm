@@ -1,6 +1,7 @@
 """Shared utility functions for ales-nrm."""
 
 import datetime
+import warnings
 from typing import TYPE_CHECKING
 
 import numpy as np
@@ -59,41 +60,96 @@ def rotate_points_2d(
 
 
 def _parse_time_string_to_seconds(time_str: str) -> float:
-    """Parse UT time string (HH:MM:SS.sss) to seconds past midnight."""
+    """Parse a UT time string to seconds past midnight.
+
+    Accepts ``HH:MM`` and ``HH:MM:SS[.sss]``; missing seconds count
+    as 0. Values are not range-checked.
+
+    Args:
+        time_str: UT time string. Surrounding whitespace is ignored.
+
+    Returns:
+        Seconds past midnight.
+
+    Raises:
+        ValueError: If the string cannot be parsed.
+    """
     parts = time_str.strip().split(":")
+    if len(parts) < 2:
+        raise ValueError(f"Invalid UT time string {time_str!r}.")
     hours = int(parts[0])
     minutes = int(parts[1])
     seconds = float(parts[2]) if len(parts) > 2 else 0.0
     return hours * 3600.0 + minutes * 60.0 + seconds
 
 
-def _parse_timestamps_to_seconds(timestamps: np.ndarray) -> np.ndarray:
-    """Parse UT time strings to seconds, handling midnight crossing.
+def _split_valid_timestamps(
+    timestamps: np.ndarray,
+) -> tuple[list[str], np.ndarray]:
+    """Select the valid entries of UT time strings.
 
-    If a midnight crossing is detected (a large backward jump of more
-    than 12 hours between consecutive timestamps), all subsequent
-    timestamps are shifted by +86400 seconds. The observation_date is
-    assumed to be the date before midnight.
+    An entry is valid if ``_parse_time_string_to_seconds`` accepts
+    it. Empty strings, the load-time placeholder for a missing or
+    invalid ``TIME-OBS``, are skipped silently. Other invalid
+    entries are skipped with a warning.
 
     Args:
         timestamps: 1D array of UT time strings.
 
     Returns:
-        1D array of seconds (possibly exceeding 86400 for
-        post-midnight frames).
-    """
-    n = len(timestamps)
-    seconds = np.empty(n)
-    for i in range(n):
-        seconds[i] = _parse_time_string_to_seconds(str(timestamps[i]))
+        Tuple ``(valid, seconds)``: the valid entries in input
+        order and their seconds past midnight as a 1D float array.
+        Midnight crossings are not unwrapped.
 
-    # Detect and handle midnight crossing
-    for i in range(1, n):
+    Raises:
+        TypeError: If ``timestamps`` is not iterable.
+
+    Warns:
+        UserWarning: For each skipped non-empty entry.
+    """
+    valid: list[str] = []
+    seconds: list[float] = []
+    for entry in timestamps:
+        text = str(entry)
+        if not text.strip():
+            continue
+        try:
+            seconds.append(_parse_time_string_to_seconds(text))
+        except ValueError:
+            warnings.warn(
+                f"Skipping invalid UT timestamp {text!r}.",
+                UserWarning,
+                stacklevel=2,
+            )
+            continue
+        valid.append(text)
+    return valid, np.array(seconds, dtype=float)
+
+
+def _parse_timestamps_to_seconds(timestamps: np.ndarray) -> np.ndarray:
+    """Parse UT time strings to seconds, handling midnight crossing.
+
+    Invalid entries are skipped as in ``_split_valid_timestamps``.
+    If a midnight crossing is detected among the valid entries (a
+    backward jump of more than 12 hours between consecutive
+    entries), all subsequent entries are shifted by +86400 seconds.
+    The timestamps are assumed to be in chronological order.
+
+    Args:
+        timestamps: 1D array of UT time strings.
+
+    Returns:
+        1D float array with one value per valid entry, possibly
+        empty. Values may exceed 86400 for post-midnight entries.
+
+    Raises:
+        TypeError: If ``timestamps`` is not iterable.
+    """
+    _, seconds = _split_valid_timestamps(timestamps)
+    for i in range(1, len(seconds)):
         if seconds[i] - seconds[i - 1] < -43200.0:  # jump back > 12h
-            # All subsequent timestamps are past midnight
             seconds[i:] += 86400.0
             break
-
     return seconds
 
 
@@ -103,21 +159,31 @@ def _compute_mean_mjd(
 ) -> float | None:
     """Compute mean MJD from observation date and UT time strings.
 
-    Handles midnight crossing: if timestamps span midnight, the
-    observation_date is assumed to be the date before midnight.
+    Invalid timestamps are skipped. A midnight crossing within the
+    timestamps is unwrapped, so ``observation_date`` must be the UT
+    date of the first valid timestamp.
 
     Args:
-        observation_date: The date of observation (date before midnight
-            if crossing occurs). None if unavailable.
+        observation_date: UT date of the first valid timestamp.
+            None if unavailable.
         timestamps: 1D array of UT time strings.
 
     Returns:
         Mean MJD as float, or None if observation_date is None.
+
+    Raises:
+        ValueError: If ``observation_date`` is set but no valid
+            timestamp is available.
     """
     if observation_date is None:
         return None
 
     seconds = _parse_timestamps_to_seconds(timestamps)
+    if seconds.size == 0:
+        raise ValueError(
+            "Cannot compute the MJD for observation date "
+            f"{observation_date.isoformat()}: no valid timestamps."
+        )
     mean_seconds = float(np.mean(seconds))
 
     # Convert to days offset and remaining time
@@ -150,9 +216,9 @@ def _compute_mean_mjd(
 def _get_block_mean_time_seconds(block: "ObservingBlock") -> float:
     """Compute mean observation time in seconds for a block.
 
-    Parses all timestamps in the block, handles midnight
-    crossing, and returns the arithmetic mean in seconds
-    since midnight (possibly exceeding 86400 for
+    Parses the block's timestamps, skipping invalid entries,
+    handles midnight crossing, and returns the arithmetic mean in
+    seconds since midnight (possibly exceeding 86400 for
     post-midnight observations).
 
     Args:
@@ -163,6 +229,7 @@ def _get_block_mean_time_seconds(block: "ObservingBlock") -> float:
 
     Raises:
         ValueError: If no valid timestamps are available.
+        TypeError: If ``block.timestamps`` is None.
     """
     seconds = _parse_timestamps_to_seconds(block.timestamps)
     if len(seconds) == 0:

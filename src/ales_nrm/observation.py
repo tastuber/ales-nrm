@@ -19,6 +19,10 @@ import numpy as np
 from astropy.io import fits
 
 from ales_nrm.io.read_fits import read_cubes
+from ales_nrm.utilities import (
+    _parse_time_string_to_seconds,
+    _parse_timestamps_to_seconds,
+)
 
 if TYPE_CHECKING:
     from matplotlib.figure import Figure
@@ -70,40 +74,29 @@ def _parse_observation_date(
 
 
 def _mean_timestamp(timestamps: np.ndarray) -> str:
-    """Compute arithmetic mean of TIME-OBS timestamp strings.
+    """Compute the mean of TIME-OBS timestamp strings.
+
+    Invalid entries are skipped. A midnight crossing within the
+    timestamps is unwrapped, so the mean of ``23:59`` and ``00:01``
+    is ``00:00``. Timestamps are assumed to be in chronological
+    order.
 
     Args:
-        timestamps: 1D object array of ``'HH:MM:SS.sss'``
-            strings. Empty strings are treated as missing and
-            excluded from the mean.
+        timestamps: 1D object array of UT time strings.
 
     Returns:
-        Mean timestamp as ``'HH:MM:SS.sss'`` string, or
-        empty string if no valid timestamps are present.
+        Mean timestamp as ``'HH:MM:SS.sss'``, rounded to whole
+        milliseconds and taken modulo 24 h, or an empty string if
+        no valid timestamps are present.
     """
-    total = 0.0
-    count = 0
-    for ts in timestamps:
-        if not ts:
-            continue
-        parts = ts.split(":")
-        try:
-            seconds = (
-                float(parts[0]) * 3600.0
-                + float(parts[1]) * 60.0
-                + float(parts[2])
-            )
-        except (ValueError, IndexError):
-            continue
-        total += seconds
-        count += 1
-    if count == 0:
+    seconds = _parse_timestamps_to_seconds(timestamps)
+    if seconds.size == 0:
         return ""
-    mean_sec = total / count
-    h = int(mean_sec // 3600)
-    m = int((mean_sec % 3600) // 60)
-    s = mean_sec % 60
-    return f"{h:02d}:{m:02d}:{s:06.3f}"
+    ms = round(float(np.mean(seconds)) * 1000.0) % 86_400_000
+    h, rem = divmod(ms, 3_600_000)
+    m, rem = divmod(rem, 60_000)
+    s, ms = divmod(rem, 1000)
+    return f"{h:02d}:{m:02d}:{s:02d}.{ms:03d}"
 
 
 class BlockType(enum.Enum):
@@ -134,9 +127,12 @@ class ObservingBlock:
             directory are loaded.
         prefix: Filename prefix for FITS file matching. Default is
             ``'cube_lm_'``.
-        observation_date: UT date of the observation as a
-            ``datetime.date``. Accepts a ``datetime.date`` object
-            or an ISO format string (``'YYYY-MM-DD'``) which is
+        observation_date: UT date of the block's first valid
+            timestamp, as a ``datetime.date``. For a block that
+            crosses midnight this is the date before midnight; a
+            block entirely after midnight needs the following
+            date. Accepts a ``datetime.date`` object or an ISO
+            format string (``'YYYY-MM-DD'``), which is
             automatically converted. Default is ``None`` (not
             specified).
         cubes: 4D numpy array of shape
@@ -187,13 +183,17 @@ class ObservingBlock:
             keyword. ``None`` before ``load()`` is called. After
             stacking, contains the arithmetic mean altitude of
             each stacking group.
-        timestamps: 1D numpy object array of UT time strings, one
-            per frame (or per stacked cube after stacking).
-            Extracted from the ``TIME-OBS`` FITS header keyword.
+        timestamps: 1D numpy object array of UT time strings
+            (``HH:MM`` or ``HH:MM:SS[.sss]``), one per frame (or
+            per stacked cube after stacking). Extracted from the
+            ``TIME-OBS`` FITS header keyword; missing or invalid
+            values are stored as empty strings with a warning.
             ``None`` before ``load()`` is called. After stacking,
-            contains the mean timestamp of each stacking group.
-            Empty and malformed entries are excluded from the mean;
-            a group without valid entries gets an empty string.
+            contains the mean of the valid timestamps of each
+            stacking group, unwrapped across midnight and rounded
+            to milliseconds; a group without valid entries gets an
+            empty string. Frames within a group are assumed to be
+            in chronological order.
     """
 
     block_type: BlockType
@@ -324,8 +324,9 @@ class ObservingBlock:
 
         Reads ``LBT_PARA``, ``LBT_ALT``, and ``TIME-OBS`` from each
         header. Issues a warning and stores NaN (for numeric keywords)
-        or an empty string (for ``TIME-OBS``) if a keyword is missing or
-        cannot be converted.
+        or an empty string (for ``TIME-OBS``) if a keyword is missing
+        or invalid. A ``TIME-OBS`` value is valid if it parses as
+        ``HH:MM`` or ``HH:MM:SS[.sss]``.
         """
         n = len(self.headers)
         angles = np.empty(n, dtype=np.float64)
@@ -397,7 +398,21 @@ class ObservingBlock:
                 )
                 times[i] = ""
             else:
-                times[i] = str(header[_TIME_KEY])
+                value = str(header[_TIME_KEY])
+                try:
+                    _parse_time_string_to_seconds(value)
+                except ValueError:
+                    warnings.warn(
+                        f"Block '{self.target}' "
+                        f"({self.block_type.value}): "
+                        f"file {self.file_numbers[i]} has "
+                        f"invalid '{_TIME_KEY}' value "
+                        f"'{value}'. "
+                        f"Setting timestamp to empty string.",
+                        stacklevel=2,
+                    )
+                    value = ""
+                times[i] = value
 
         self.parallactic_angles = angles
         self.altitudes = alts
@@ -574,6 +589,11 @@ class ObservingBlock:
         ``timestamps``. The attribute ``stacking_groups`` records which
         file numbers were combined into each resulting cube.
 
+        If ``observation_date`` is set and stacking moves the first
+        valid timestamp past midnight, the date is advanced by one
+        day, so that it remains the UT date of the first valid
+        timestamp.
+
         Frames can be grouped either by specifying a fixed
         ``group_size`` (stack every N consecutive frames) or by
         providing explicit ``groups`` of file numbers.
@@ -694,6 +714,24 @@ class ObservingBlock:
             )
             new_altitudes[g] = np.mean(self.altitudes[indices])
             new_timestamps[g] = _mean_timestamp(self.timestamps[indices])
+
+        if self.observation_date is not None:
+            old_seconds = _parse_timestamps_to_seconds(self.timestamps)
+            new_seconds = _parse_timestamps_to_seconds(new_timestamps)
+            if (
+                new_seconds.size > 0
+                and new_seconds[0] - old_seconds[0] < -43200.0
+            ):
+                old_date = self.observation_date
+                self.observation_date = old_date + datetime.timedelta(days=1)
+                logger.info(
+                    "Advanced observation_date of %s block '%s' from "
+                    "%s to %s: first stacked timestamp is past midnight.",
+                    self.block_type.value,
+                    self.target,
+                    old_date.isoformat(),
+                    self.observation_date.isoformat(),
+                )
 
         n_original = self.cubes.shape[0]
         self.cubes = stacked
