@@ -11,6 +11,7 @@ from ales_nrm.utilities import (
     _compute_mean_mjd,
     _get_block_mean_time_seconds,
     _get_block_times,
+    _get_calibration_times,
     _parse_time_string_to_seconds,
     _parse_timestamps_to_seconds,
     _resolve_day_offsets,
@@ -497,3 +498,79 @@ class TestUnwrapBlockTimes:
         result = _unwrap_block_times(times)
         np.testing.assert_array_equal(times, original)
         assert result is not times
+
+
+class TestGetCalibrationTimes:
+    """Tests for _get_calibration_times."""
+
+    D0 = datetime.date(2026, 11, 8)
+    D1 = datetime.date(2026, 11, 9)
+
+    def _times(self, sci, cals):
+        """Return calibration times for (date, timestamps) specs."""
+        return _get_calibration_times(
+            _dated_block(*sci), [_dated_block(*c) for c in cals]
+        )
+
+    def test_no_crossing(self):
+        """Times without a crossing are unchanged."""
+        sci_t, cal_t = self._times(
+            (None, ["08:10:00"]),
+            [(None, ["08:00:00"]), (None, ["08:20:00"])],
+        )
+        assert sci_t == pytest.approx(29400.0)
+        np.testing.assert_allclose(cal_t, [28800.0, 30000.0])
+
+    def test_crossing_unordered_calibrators(self):
+        """A crossing is unwrapped for calibrators in any order."""
+        sci_t, cal_t = self._times(
+            (None, ["00:10:00"]),
+            [(None, ["00:30:00"]), (None, ["23:50:00"])],
+        )
+        assert sci_t == pytest.approx(87000.0)
+        np.testing.assert_allclose(cal_t, [88200.0, 85800.0])
+
+    def test_block_mean_above_one_day(self):
+        """A block crossing midnight itself is placed correctly."""
+        sci_t, cal_t = self._times(
+            (None, ["23:55:00", "00:05:00"]),
+            [(None, ["23:50:00"]), (None, ["00:20:00"])],
+        )
+        assert sci_t == pytest.approx(86400.0)
+        np.testing.assert_allclose(cal_t, [85800.0, 87600.0])
+
+    def test_dates_used_when_all_dated(self):
+        """Dated blocks are offset by their dates."""
+        sci_t, cal_t = self._times(
+            (self.D1, ["00:10:00"]),
+            [(self.D1, ["00:30:00"]), (self.D0, ["23:50:00"])],
+        )
+        assert sci_t == pytest.approx(87000.0)
+        np.testing.assert_allclose(cal_t, [88200.0, 85800.0])
+
+    def test_dated_span_above_12h_warns(self):
+        """Dated blocks spanning more than 12 h raise a warning."""
+        with pytest.warns(UserWarning, match="observation_date"):
+            sci_t, cal_t = self._times(
+                (self.D0, ["00:10:00"]),
+                [(self.D0, ["23:50:00"]), (self.D0, ["00:30:00"])],
+            )
+        assert sci_t == pytest.approx(600.0)
+        np.testing.assert_allclose(cal_t, [85800.0, 1800.0])
+
+    def test_mixed_dates_use_circular_unwrap(self):
+        """Partly dated blocks fall back to circular unwrapping."""
+        sci_t, cal_t = self._times(
+            (self.D1, ["00:10:00"]),
+            [(None, ["23:50:00"]), (None, ["00:30:00"])],
+        )
+        assert sci_t == pytest.approx(87000.0)
+        np.testing.assert_allclose(cal_t, [85800.0, 88200.0])
+
+    def test_ambiguous_span_raises(self):
+        """Undated blocks spanning 12 h or more raise ValueError."""
+        with pytest.raises(ValueError, match="observation_date"):
+            self._times(
+                (None, ["08:00:00"]),
+                [(None, ["00:00:00"]), (None, ["16:00:00"])],
+            )

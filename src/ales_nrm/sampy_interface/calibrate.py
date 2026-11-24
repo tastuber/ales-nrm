@@ -16,10 +16,7 @@ from typing import TYPE_CHECKING
 import numpy as np
 
 from ales_nrm.observables import Observables
-from ales_nrm.utilities import (
-    _get_block_mean_time_seconds,
-    _get_block_times,
-)
+from ales_nrm.utilities import _get_calibration_times
 
 if TYPE_CHECKING:
     from ales_nrm.observation import ObservingBlock, ObservingSequence
@@ -181,10 +178,12 @@ def calibrate_block(
         ``vis2_err``, ``t3phi``, ``t3phi_err``, and flags
         populated. Complex visibility fields are None.
 
-    Raises:
-        ImportError: If SAMpy is not installed.
-        ValueError: If no calibrators provided, blocks lack
-            required extractions, or wavelengths don't match.
+    ValueError: If no calibrators provided, blocks lack
+        required extractions, or wavelengths don't match, or,
+        for ``poly_order >= 1``, block times are unavailable
+        or cannot be ordered across midnight.
+    TypeError: For ``poly_order >= 1``, if a block has no
+        timestamps.
     """
     try:
         from sampy.calibration import polynomial_calibrate
@@ -219,9 +218,15 @@ def calibrate_block(
             "calibrator."
         )
 
-    # Get times
-    sci_time = np.array([_get_block_mean_time_seconds(sci_block)])
-    cal_times = _get_block_times(cal_blocks)
+    # Times on a common axis across midnight. A constant model
+    # (poly_order=0) does not depend on time, so placeholders are
+    # passed and blocks without timestamps can be calibrated.
+    if poly_order >= 1:
+        sci_t, cal_times = _get_calibration_times(sci_block, cal_blocks)
+        sci_time = np.array([sci_t])
+    else:
+        sci_time = np.zeros(1)
+        cal_times = np.zeros(n_cal)
 
     # Retrieve existing Observables for geometry/metadata
     if source_label not in sci_block.observables:

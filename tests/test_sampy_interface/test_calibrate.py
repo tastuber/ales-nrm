@@ -731,6 +731,74 @@ class TestCalibrateBlock:
                     calibrate_vis2=True,
                 )
 
+    def test_times_unwrapped_across_midnight(
+        self,
+        make_mock_block,
+        sample_wavelengths_short,
+        patched_sampy,
+    ):
+        """poly_order=1 receives times on a common axis."""
+        blocks = [
+            make_mock_block(
+                target=target,
+                timestamps=[time],
+                cp_val=0.0,
+                vis2_val=1.0,
+                wavelengths=sample_wavelengths_short,
+                block_type=block_type,
+            )
+            for target, time, block_type in (
+                ("SciTarget", "00:10:00.000", "SCI"),
+                ("CalStar", "23:50:00.000", "CAL"),
+                ("CalStar", "00:30:00.000", "CAL"),
+            )
+        ]
+        captured = []
+
+        def _capture(*args, **kwargs):
+            captured.append((args[2], args[3]))
+            return _zero_poly_cal(*args, **kwargs)
+
+        with patched_sampy() as ctx:
+            ctx.set_side_effect(_capture)
+            calibrate_block(
+                blocks[0], blocks[1:], poly_order=1, calibrate_vis2=False
+            )
+
+        assert captured
+        for sci_time, cal_times in captured:
+            np.testing.assert_allclose(sci_time, [87000.0])
+            np.testing.assert_allclose(cal_times, [85800.0, 88200.0])
+
+    def test_order0_ignores_timestamps(
+        self,
+        mock_sci_block,
+        mock_cal_block_1,
+        patched_sampy,
+    ):
+        """poly_order=0 needs no timestamps and passes zeros."""
+        mock_sci_block.timestamps = None
+        mock_cal_block_1.timestamps = np.array([""], dtype=object)
+        captured = []
+
+        def _capture(*args, **kwargs):
+            captured.append((args[2], args[3]))
+            return _zero_poly_cal(*args, **kwargs)
+
+        with patched_sampy() as ctx:
+            ctx.set_side_effect(_capture)
+            calibrate_block(
+                mock_sci_block,
+                [mock_cal_block_1],
+                poly_order=0,
+                calibrate_vis2=False,
+            )
+
+        assert captured
+        for sci_time, cal_times in captured:
+            np.testing.assert_array_equal(sci_time, [0.0])
+            np.testing.assert_array_equal(cal_times, [0.0])
+
 
 class TestCalibrateNumerical:
     """Numerical tests using real polynomial_calibrate.
@@ -1323,6 +1391,51 @@ class TestCalibrateObservablesMethod:
                 poly_order=0,
             )
         assert isinstance(obs, Observables)
+
+    @pytest.mark.sampy
+    def test_linear_interpolation_across_midnight(
+        self,
+        make_mock_block,
+        sample_wavelengths_short,
+    ):
+        """Linear calibration interpolates across midnight.
+
+        cal1 at 23:00 has CP=2°, cal2 at 01:00 has CP=6°. Science
+        at 00:00 sees CP = 4°; calibrated = 20 - 4 = 16.
+        """
+        cal1 = make_mock_block(
+            "Cal",
+            ["23:00:00.000"],
+            cp_val=2.0,
+            vis2_val=1.0,
+            wavelengths=sample_wavelengths_short,
+            block_type="CAL",
+        )
+        cal2 = make_mock_block(
+            "Cal",
+            ["01:00:00.000"],
+            cp_val=6.0,
+            vis2_val=1.0,
+            wavelengths=sample_wavelengths_short,
+            block_type="CAL",
+        )
+        sci = make_mock_block(
+            "Sci",
+            ["00:00:00.000"],
+            cp_val=20.0,
+            vis2_val=0.9,
+            wavelengths=sample_wavelengths_short,
+            block_type="SCI",
+        )
+
+        obs = calibrate_block(
+            sci,
+            [cal1, cal2],
+            poly_order=1,
+            calibrate_vis2=False,
+        )
+
+        np.testing.assert_allclose(obs.t3phi, 16.0, atol=1e-8)
 
 
 class TestSuppressSampyPrints:

@@ -893,6 +893,27 @@ class TestCalibrateBlockConstant:
         assert "cal_A" in result.calibrator_target
         assert "cal_B" in result.calibrator_target
 
+    def test_constant_ignores_timestamps(self):
+        """Constant calibration does not need timestamps."""
+        n_bl, n_wav = 3, 2
+        sci_obs = _make_observables(
+            vis2=np.full((n_bl, n_wav), 0.8),
+            vis2_err=np.full((n_bl, n_wav), 0.05),
+        )
+        cal_obs = _make_observables(
+            target="cal",
+            vis2=np.full((n_bl, n_wav), 0.95),
+            vis2_err=np.full((n_bl, n_wav), 0.02),
+        )
+        sci_block = _make_block(obs=sci_obs)
+        cal_block = _make_block(target="cal", obs=cal_obs)
+        sci_block.timestamps = None
+        cal_block.timestamps = np.array([""], dtype=object)
+
+        result = calibrate_block(sci_block, [cal_block], calibrate={"vis2"})
+
+        np.testing.assert_allclose(result.vis2, 0.8 / 0.95)
+
 
 class TestCalibrateBlockLinear:
     """Tests for calibrate_block with method='linear'."""
@@ -1257,6 +1278,49 @@ class TestCalibrateBlockLinear:
                 [cal_block],
                 calibrate={"vis2"},
             )
+
+    def test_two_cals_across_midnight(self):
+        """CAL-SCI-CAL across midnight interpolates at f = 0.5."""
+        n_tri, n_wav = 1, 2
+        sci_obs = _make_observables(
+            t3phi=np.full((n_tri, n_wav), 6.0),
+            t3phi_err=np.full((n_tri, n_wav), 1.0),
+        )
+        cal_obs1 = _make_observables(
+            target="cal",
+            t3phi=np.full((n_tri, n_wav), 2.0),
+            t3phi_err=np.full((n_tri, n_wav), 0.5),
+        )
+        cal_obs2 = _make_observables(
+            target="cal",
+            t3phi=np.full((n_tri, n_wav), 4.0),
+            t3phi_err=np.full((n_tri, n_wav), 0.5),
+        )
+        sci_block = _make_block(
+            obs=sci_obs,
+            timestamps=np.array(["00:10:00.000"], dtype=object),
+        )
+        cal1 = _make_block(
+            target="cal",
+            obs=cal_obs1,
+            timestamps=np.array(["23:50:00.000"], dtype=object),
+        )
+        cal2 = _make_block(
+            target="cal",
+            obs=cal_obs2,
+            timestamps=np.array(["00:30:00.000"], dtype=object),
+        )
+
+        result = calibrate_block(
+            sci_block,
+            [cal1, cal2],
+            method="linear",
+            calibrate={"t3phi"},
+        )
+
+        # f = 0.5: reference 3.0, error sqrt(1 + 2 * 0.25 * 0.25)
+        np.testing.assert_allclose(result.t3phi, 3.0)
+        np.testing.assert_allclose(result.t3phi_err, np.sqrt(1.125))
 
 
 class TestComputeScatterUncertainties:

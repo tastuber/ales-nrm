@@ -255,6 +255,105 @@ def _get_block_times(
     return times
 
 
+def _unwrap_times_circular(times: np.ndarray) -> np.ndarray:
+    """Place block times on a common axis across one midnight.
+
+    The times are taken modulo 24 h and sorted on the 24 h circle.
+    The largest gap between neighbouring times is the period
+    without observations. If it is not the gap across midnight,
+    the observations cross midnight: the times below the gap lie
+    after midnight and are shifted by +86400 s. The input order is
+    irrelevant.
+
+    Args:
+        times: 1D array of block mean times in seconds, in any
+            order. Values may exceed 86400.
+
+    Returns:
+        New 1D float array in input order, consistent with the
+        chronological order of the blocks.
+
+    Raises:
+        ValueError: If the times span 12 h or more of the day, so
+            that a midnight crossing cannot be located.
+    """
+    wrapped = np.mod(np.asarray(times, dtype=float), 86400.0)
+    order = np.argsort(wrapped)
+    ordered = wrapped[order]
+    # Gap after each sorted time; the last gap wraps past midnight
+    gaps = np.append(np.diff(ordered), ordered[0] + 86400.0 - ordered[-1])
+    largest = int(np.argmax(gaps))
+    if gaps[largest] <= 43200.0:
+        raise ValueError(
+            "Cannot order the block times across midnight: they span "
+            "12 h or more of the day. Set observation_date on all "
+            "blocks."
+        )
+    result = wrapped.copy()
+    if largest < ordered.size - 1:
+        # Times up to the gap follow midnight
+        result[order[: largest + 1]] += 86400.0
+    return result
+
+
+def _get_calibration_times(
+    sci_block: "ObservingBlock",
+    cal_blocks: list["ObservingBlock"],
+) -> tuple[float, np.ndarray]:
+    """Return science and calibrator times on a common time axis.
+
+    Block mean times are computed per block and are therefore
+    relative to different midnights if the blocks lie on both
+    sides of one. They are placed on a common axis as follows; the
+    order of ``cal_blocks`` is irrelevant.
+
+    - If every block has a ``datetime.date`` as
+      ``observation_date``, each time is offset by its date
+      relative to the earliest date. This is exact for any span.
+    - Otherwise, the times are unwrapped on the 24 h circle (see
+      ``_unwrap_times_circular``), which requires the blocks to
+      span less than 12 h.
+
+    Args:
+        sci_block: Science block.
+        cal_blocks: Calibrator blocks, in any order.
+
+    Returns:
+        Tuple ``(sci_time, cal_times)`` in seconds: the science
+        time and a 1D array with one time per calibrator, in the
+        order of ``cal_blocks``.
+
+    Raises:
+        ValueError: If a block has no valid timestamps, or if
+            dates are missing and the blocks span 12 h or more.
+        TypeError: If a block's ``timestamps`` is None.
+
+    Warns:
+        UserWarning: If dated blocks span more than 12 h, which
+            usually indicates a wrong ``observation_date``.
+    """
+    blocks = [sci_block, *cal_blocks]
+    means = _get_block_times(blocks)
+    dates = [block.observation_date for block in blocks]
+    if all(isinstance(date, datetime.date) for date in dates):
+        reference = min(dates)
+        days = np.array([(date - reference).days for date in dates])
+        times = days * 86400.0 + means
+        span = float(times.max() - times.min())
+        if span > 43200.0:
+            warnings.warn(
+                f"Science and calibrator blocks span {span / 3600.0:.1f} "
+                "h, more than 12 h. Check their observation_date; a "
+                "block entirely after midnight needs the following "
+                "date.",
+                UserWarning,
+                stacklevel=3,
+            )
+    else:
+        times = _unwrap_times_circular(means)
+    return float(times[0]), times[1:]
+
+
 def _resolve_day_offsets(blocks: list["ObservingBlock"]) -> np.ndarray:
     """Return day offsets that make dated block starts chronological.
 

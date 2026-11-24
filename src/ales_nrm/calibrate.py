@@ -13,10 +13,7 @@ from typing import TYPE_CHECKING
 import numpy as np
 
 from ales_nrm.observables import Observables
-from ales_nrm.utilities import (
-    _get_block_mean_time_seconds,
-    _get_block_times,
-)
+from ales_nrm.utilities import _get_calibration_times
 
 if TYPE_CHECKING:
     from ales_nrm.observation import ObservingBlock
@@ -398,6 +395,10 @@ def calibrate_block(
     observables using either a constant (zeroth-order) or linear
     (first-order) temporal calibration model.
 
+    Block times are used only by the linear model. They are placed
+    on a common axis across midnight, exactly if all blocks have an
+    ``observation_date``, otherwise assuming a span below 12 h.
+
     Args:
         sci_block: Block to calibrate (any block type).
         cal_blocks: List of calibrator blocks. Each must have
@@ -414,8 +415,11 @@ def calibrate_block(
         Calibrated ``Observables`` instance.
 
     Raises:
-        ValueError: If arguments are invalid or required data
-            is missing.
+        ValueError: If arguments are invalid, required data is
+            missing, or, for ``method="linear"``, block times are
+            unavailable or cannot be ordered across midnight.
+        TypeError: For ``method="linear"``, if a block has no
+            timestamps.
     """
     # 1. Resolve calibrate set
     calibrate_set = _resolve_calibrate_set(calibrate)
@@ -459,9 +463,11 @@ def calibrate_block(
 
     sci_obs = sci_block.observables[source_label]
 
-    # Compute times for calibrators and science
-    sci_time = _get_block_mean_time_seconds(sci_block)
-    cal_times = _get_block_times(cal_blocks)
+    # Times are needed only by the linear model
+    sci_time = None
+    cal_times = None
+    if method == "linear":
+        sci_time, cal_times = _get_calibration_times(sci_block, cal_blocks)
 
     # Prepare output arrays
     output_kwargs: dict[str, object] = {}
