@@ -255,6 +255,45 @@ def _get_block_times(
     return times
 
 
+def _resolve_day_offsets(blocks: list["ObservingBlock"]) -> np.ndarray:
+    """Return day offsets that make dated block starts chronological.
+
+    For each block with a ``datetime.date`` and at least one valid
+    timestamp, the start time is the block's date (relative to the
+    first such block) plus its first valid timestamp. A block
+    starting more than 12 h before the preceding dated block has
+    crossed midnight and is moved forward by whole days until it
+    no longer does. Each block is corrected individually, so
+    blocks with correct dates are left unchanged.
+
+    Args:
+        blocks: Blocks in chronological order.
+
+    Returns:
+        1D integer array of non-negative day offsets, one per
+        block. Blocks without a date or valid timestamps get 0.
+    """
+    offsets = np.zeros(len(blocks), dtype=int)
+    reference: datetime.date | None = None
+    last: float | None = None
+    for i, block in enumerate(blocks):
+        date = block.observation_date
+        if not isinstance(date, datetime.date) or block.timestamps is None:
+            continue
+        seconds = _parse_timestamps_to_seconds(block.timestamps)
+        if seconds.size == 0:
+            continue
+        if reference is None:
+            reference = date
+        start = (date - reference).days * 86400.0 + float(seconds[0])
+        if last is not None:
+            while start - last < -43200.0:  # jump back > 12 h
+                start += 86400.0
+                offsets[i] += 1
+        last = start
+    return offsets
+
+
 def _unwrap_block_times(times: np.ndarray) -> np.ndarray:
     """Unwrap chronologically ordered block times across midnight.
 

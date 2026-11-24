@@ -22,6 +22,7 @@ from ales_nrm.io.read_fits import read_cubes
 from ales_nrm.utilities import (
     _parse_time_string_to_seconds,
     _parse_timestamps_to_seconds,
+    _resolve_day_offsets,
 )
 
 if TYPE_CHECKING:
@@ -135,6 +136,9 @@ class ObservingBlock:
             format string (``'YYYY-MM-DD'``), which is
             automatically converted. Default is ``None`` (not
             specified).
+            In an ``ObservingSequence``, the date before midnight
+            may be given for all blocks; see
+            ``ObservingSequence.resolve_observation_dates``.
         cubes: 4D numpy array of shape
             ``(n_files, n_wavelengths, ny, nx)`` after loading. ``None``
             before ``load()`` is called. After stacking, contains the
@@ -1286,6 +1290,11 @@ class ObservingSequence:
     reflects the time sequence of the observations, which is important
     for calibration interpolation.
 
+    Observation dates of loaded, dated blocks are resolved across
+    midnight when the sequence is created, by ``load_all()`` and by
+    ``set_observation_date()``. The date before midnight may therefore
+    be given for all blocks of a sequence that crosses midnight.
+
     Attributes:
         blocks: Ordered list of ObservingBlock objects.
         name: Optional descriptive name for this sequence
@@ -1294,6 +1303,40 @@ class ObservingSequence:
 
     blocks: list[ObservingBlock] = field(default_factory=list)
     name: str = ""
+
+    def __post_init__(self) -> None:
+        """Resolve observation dates of initially loaded blocks."""
+        self.resolve_observation_dates()
+
+    def resolve_observation_dates(self) -> None:
+        """Advance observation dates of blocks after midnight.
+
+        Compares the start times (date plus first valid timestamp)
+        of dated, loaded blocks in sequence order. A block starting
+        more than 12 h before the preceding one follows a midnight
+        crossing; its date is advanced until this is no longer the
+        case. Correct dates are left unchanged, repeated calls
+        change nothing, and dates are never moved backwards. Blocks
+        without a date or without valid timestamps are skipped.
+
+        Called automatically on construction, by ``load_all()`` and
+        by ``set_observation_date()``. Call it manually after adding
+        loaded blocks or changing the dates of individual blocks.
+        """
+        offsets = _resolve_day_offsets(self.blocks)
+        for block, days in zip(self.blocks, offsets, strict=True):
+            if days == 0:
+                continue
+            old = block.observation_date
+            block.observation_date = old + datetime.timedelta(days=int(days))
+            logger.info(
+                "Advanced observation_date of %s block '%s' from %s "
+                "to %s (follows a midnight crossing).",
+                block.block_type.value,
+                block.target,
+                old.isoformat(),
+                block.observation_date.isoformat(),
+            )
 
     @property
     def science_blocks(self) -> list[ObservingBlock]:
@@ -1338,7 +1381,7 @@ class ObservingSequence:
         )
 
     def load_all(self) -> None:
-        """Load data for all blocks that are not yet loaded."""
+        """Load all blocks not yet loaded, then resolve their dates."""
         logger.info(
             "Loading all %d blocks in sequence '%s'.",
             len(self.blocks),
@@ -1347,12 +1390,17 @@ class ObservingSequence:
         for block in self.blocks:
             if not block.is_loaded:
                 block.load()
+        self.resolve_observation_dates()
 
     def set_observation_date(
         self,
         date: "datetime.date | str",
     ) -> None:
         """Set the observation date for all blocks in the sequence.
+
+        The date before midnight may be given for a sequence that
+        crosses midnight: dates of loaded blocks after the crossing
+        are then advanced by ``resolve_observation_dates()``.
 
         Args:
             date: The UT observation date as a ``datetime.date``
@@ -1372,6 +1420,7 @@ class ObservingSequence:
             len(self.blocks),
             self.name,
         )
+        self.resolve_observation_dates()
 
     def get_blocks_by_target(
         self,

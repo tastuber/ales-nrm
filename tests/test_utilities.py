@@ -13,11 +13,76 @@ from ales_nrm.utilities import (
     _get_block_times,
     _parse_time_string_to_seconds,
     _parse_timestamps_to_seconds,
+    _resolve_day_offsets,
     _split_valid_timestamps,
     _unwrap_block_times,
     ensure_odd,
     rotate_points_2d,
 )
+
+
+def _dated_block(date, timestamps):
+    """Return a stand-in block with a date and timestamps."""
+    block = MagicMock()
+    block.observation_date = date
+    block.timestamps = (
+        None if timestamps is None else np.array(timestamps, dtype=object)
+    )
+    return block
+
+
+class TestResolveDayOffsets:
+    """Tests for _resolve_day_offsets."""
+
+    D0 = datetime.date(2026, 11, 8)
+    D1 = datetime.date(2026, 11, 9)
+
+    def _offsets(self, specs):
+        """Return offsets for (date, timestamps) pairs."""
+        return _resolve_day_offsets([_dated_block(*s) for s in specs])
+
+    def test_correct_dates_unchanged(self):
+        """Dates already following midnight are not changed."""
+        result = self._offsets(
+            [(self.D0, ["23:50:00"]), (self.D1, ["00:10:00"])]
+        )
+        np.testing.assert_array_equal(result, [0, 0])
+
+    def test_same_date_advanced_after_crossing(self):
+        """Blocks after midnight are advanced; crossing block is not."""
+        result = self._offsets(
+            [
+                (self.D0, ["23:40:00"]),
+                (self.D0, ["23:55:00", "00:05:00"]),
+                (self.D0, ["00:20:00"]),
+                (self.D0, ["00:40:00"]),
+            ]
+        )
+        np.testing.assert_array_equal(result, [0, 0, 1, 1])
+
+    def test_mixed_dates(self):
+        """Only blocks with the date before midnight are advanced."""
+        result = self._offsets(
+            [
+                (self.D0, ["23:50:00"]),
+                (self.D0, ["00:10:00"]),
+                (self.D1, ["00:30:00"]),
+            ]
+        )
+        np.testing.assert_array_equal(result, [0, 1, 0])
+
+    def test_undated_and_invalid_skipped(self):
+        """Blocks without date or valid timestamps are skipped."""
+        result = self._offsets(
+            [
+                (self.D0, ["23:50:00"]),
+                (None, ["00:00:00"]),
+                (self.D0, [""]),
+                (self.D0, None),
+                (self.D0, ["00:30:00"]),
+            ]
+        )
+        np.testing.assert_array_equal(result, [0, 0, 0, 0, 1])
 
 
 class TestEnsureOdd:

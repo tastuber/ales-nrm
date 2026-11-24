@@ -1,6 +1,7 @@
 """Tests for observing block and observation sequence management."""
 
 import datetime
+import logging
 import warnings
 from pathlib import Path
 from unittest.mock import MagicMock, patch
@@ -75,6 +76,80 @@ def _write_timed_cubes(directory, cube, wavelengths, times, first=7001):
             cube,
             wavelengths,
             extra_header={"TIME-OBS": time_obs},
+        )
+
+
+def _loaded_block(directory, date, timestamps):
+    """Return a block marked as loaded with given timestamps."""
+    block = ObservingBlock("SCI", "test", directory, observation_date=date)
+    block.cubes = np.zeros((1, 1, 1, 1))
+    block.timestamps = np.array(timestamps, dtype=object)
+    return block
+
+
+class TestResolveObservationDates:
+    """Tests for ObservingSequence.resolve_observation_dates."""
+
+    D0 = datetime.date(2026, 11, 8)
+    D1 = datetime.date(2026, 11, 9)
+
+    def test_construction_resolves_loaded_blocks(self, tmp_path):
+        """Creating a sequence advances post-midnight dates."""
+        b0 = _loaded_block(tmp_path, self.D0, ["23:50:00.000"])
+        b1 = _loaded_block(tmp_path, self.D0, ["00:10:00.000"])
+        ObservingSequence(blocks=[b0, b1])
+        assert b0.observation_date == self.D0
+        assert b1.observation_date == self.D1
+
+    def test_correct_dates_unchanged_and_idempotent(self, tmp_path):
+        """Correct dates stay; repeated calls change nothing."""
+        b0 = _loaded_block(tmp_path, self.D0, ["23:50:00.000"])
+        b1 = _loaded_block(tmp_path, self.D1, ["00:10:00.000"])
+        seq = ObservingSequence(blocks=[b0, b1])
+        seq.resolve_observation_dates()
+        assert [b.observation_date for b in seq] == [self.D0, self.D1]
+
+    def test_set_observation_date_resolves(self, tmp_path):
+        """A shared date is resolved for loaded blocks."""
+        b0 = _loaded_block(tmp_path, None, ["23:50:00.000"])
+        b1 = _loaded_block(tmp_path, None, ["00:10:00.000"])
+        seq = ObservingSequence(blocks=[b0, b1])
+        seq.set_observation_date("2026-11-08")
+        assert [b.observation_date for b in seq] == [self.D0, self.D1]
+
+    def test_load_all_resolves(
+        self, tmp_path, sample_cube, sample_wavelengths
+    ):
+        """Dates set before loading are resolved by load_all()."""
+        _write_timed_cubes(
+            tmp_path,
+            sample_cube,
+            sample_wavelengths,
+            ["23:50:00.000", "00:10:00.000"],
+        )
+        blocks = [
+            ObservingBlock(
+                "SCI",
+                "test",
+                tmp_path,
+                file_range=(num, num),
+                observation_date=self.D0,
+            )
+            for num in (7001, 7002)
+        ]
+        seq = ObservingSequence(blocks=blocks)
+        seq.load_all()
+        assert [b.observation_date for b in seq] == [self.D0, self.D1]
+
+    def test_change_is_logged(self, tmp_path, caplog):
+        """Each advanced date is logged at INFO level."""
+        b0 = _loaded_block(tmp_path, self.D0, ["23:50:00.000"])
+        b1 = _loaded_block(tmp_path, self.D0, ["00:10:00.000"])
+        with caplog.at_level(logging.INFO, logger="ales_nrm.observation"):
+            ObservingSequence(blocks=[b0, b1])
+        assert (
+            "Advanced observation_date of SCI block 'test' from "
+            "2026-11-08 to 2026-11-09" in caplog.text
         )
 
 
