@@ -1383,7 +1383,7 @@ def _reconstruct_triangles(
         triangles.append(
             TriangleInfo(
                 sta_index=(sta_idx[0], sta_idx[1], sta_idx[2]),
-                name=f"{names[0]}-{names[1]}-{names[2]}",
+                name=f"{names[0]}{names[1]}{names[2]}",
                 u1=float(row["U1COORD"]),
                 v1=float(row["V1COORD"]),
                 u2=float(row["U2COORD"]),
