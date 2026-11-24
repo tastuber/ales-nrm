@@ -13,6 +13,7 @@ from ales_nrm.observables import (
     Station,
     TriangleInfo,
 )
+from ales_nrm.observation import BlockType
 
 
 @pytest.fixture()
@@ -723,10 +724,20 @@ class TestFromBlockAndMask:
         obs = Observables.from_block_and_mask(mock_block, four_hole_mask)
         assert obs.time_end == "08:30:00.000"
 
-    def test_block_type(self, mock_block, four_hole_mask):
-        """block_type comes from block."""
+    @pytest.mark.parametrize(
+        ("block_type", "expected"),
+        [(BlockType.SCI, "SCI"), (BlockType.CAL, "CAL"), ("CAL", "CAL")],
+        ids=["enum_sci", "enum_cal", "string"],
+    )
+    def test_block_type(
+        self, mock_block, four_hole_mask, block_type, expected
+    ):
+        """block_type is stored as a plain string."""
+        mock_block.block_type = block_type
         obs = Observables.from_block_and_mask(mock_block, four_hole_mask)
-        assert obs.block_type == "SCI"
+        assert obs.block_type == expected
+        assert type(obs.block_type) is str
+        assert f"Block type: {expected}" in obs.summary()
 
     def test_mask_name(self, mock_block, four_hole_mask):
         """mask_name comes from mask.source_name."""

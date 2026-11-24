@@ -100,8 +100,11 @@ def _mean_timestamp(timestamps: np.ndarray) -> str:
     return f"{h:02d}:{m:02d}:{s:02d}.{ms:03d}"
 
 
-class BlockType(enum.Enum):
+class BlockType(enum.StrEnum):
     """Classification of an observing block.
+
+    Members are strings: they compare equal to their values, and
+    ``str()`` and f-strings give the value, e.g. ``"CAL"``.
 
     Attributes:
         SCI: Science target observation.

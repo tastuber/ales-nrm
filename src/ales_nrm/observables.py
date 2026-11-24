@@ -123,7 +123,7 @@ class Observables:
         calibrated: Whether observables are calibrated.
         calibrator_target: Name of calibrator used (if calibrated).
         extraction_backend: Name of extraction backend, e.g. "sampy".
-        block_type: "SCI" or "CAL".
+        block_type: "SCI" or "CAL" as a plain string; empty if unknown.
         mask_name: Name of the mask used.
         telescope: Telescope name for OI_ARRAY ``TEL_NAME``, e.g.
             "LBT_SX". Derived from the mask; empty if unknown (written
@@ -491,7 +491,7 @@ class Observables:
         time_start = valid[0] if valid else ""
         time_end = valid[-1] if valid else ""
 
-        block_type = block.block_type if hasattr(block, "block_type") else ""
+        block_type = str(getattr(block, "block_type", ""))
 
         return cls(
             target=block.target,

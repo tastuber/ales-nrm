@@ -174,6 +174,13 @@ class TestBlockType:
         with pytest.raises(ValueError):
             BlockType("INVALID")
 
+    def test_members_are_strings(self):
+        """Members are str and compare equal to their values."""
+        assert isinstance(BlockType.CAL, str)
+        assert BlockType.CAL == "CAL"
+        assert str(BlockType.CAL) == "CAL"
+        assert f"{BlockType.SCI}" == "SCI"
+
 
 class TestObservingBlock:
     """Tests for the ObservingBlock dataclass."""

@@ -31,6 +31,7 @@ from ales_nrm.observables import (
     Station,
     TriangleInfo,
 )
+from ales_nrm.observation import ObservingBlock
 
 # ------------------------------------------------------------------ #
 # Shared geometry fixture
@@ -913,6 +914,28 @@ class TestWriteOifitsEdgeCases:
         path = write_oifits(obs, output_dir)
         with fits.open(path) as hdul:
             assert "NS_CALMT" not in hdul[0].header
+
+    def test_category_cal_from_block(
+        self, three_hole_mask, sample_wavelengths_short, tmp_path, output_dir
+    ):
+        """A CAL ObservingBlock is written and read back as CAL."""
+        block = ObservingBlock(
+            block_type="CAL",
+            target="cal",
+            directory=tmp_path,
+            observation_date="2026-11-08",
+        )
+        block.wavelengths = sample_wavelengths_short.copy()
+        block.parallactic_angles = np.array([10.0, 12.0])
+        block.timestamps = np.array(
+            ["08:00:00.000", "08:05:00.000"], dtype=object
+        )
+        obs = Observables.from_block_and_mask(block, three_hole_mask)
+        obs.t3phi = np.zeros((obs.n_triangles, obs.n_wav))
+        path = write_oifits(obs, output_dir)
+        with fits.open(path) as hdul:
+            assert hdul["OI_TARGET"].data[0]["CATEGORY"].strip() == "CAL"
+        assert read_oifits(path)[0].block_type == "CAL"
 
 
 class TestReadOifits:
