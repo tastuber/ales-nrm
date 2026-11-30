@@ -12,6 +12,7 @@ from ales_nrm.utilities import (
     _get_block_mean_time_seconds,
     _get_block_times,
     _get_calibration_times,
+    _mean_angle_deg,
     _parse_time_string_to_seconds,
     _parse_timestamps_to_seconds,
     _resolve_day_offsets,
@@ -165,6 +166,34 @@ class TestRotatePoints2D:
         result = rotate_points_2d(pts, center, 90.0)
         expected = np.array([[0.0, 1.0], [-1.0, 0.0], [0.0, -1.0]])
         np.testing.assert_allclose(result, expected, atol=1e-10)
+
+
+class TestMeanAngleDeg:
+    """Tests for _mean_angle_deg."""
+
+    @pytest.mark.parametrize(
+        ("angles", "expected"),
+        [
+            ([170.0, -170.0], 180.0),
+            ([-175.0, 165.0], 175.0),
+            ([350.0, 10.0], 0.0),
+        ],
+        ids=["wrap_180", "wrap_off_center", "wrap_0"],
+    )
+    def test_wrap(self, angles, expected):
+        """Angles across +/-180 deg or 0/360 deg are averaged."""
+        result = _mean_angle_deg(np.array(angles))
+        assert result == pytest.approx(expected, abs=1e-12)
+
+    def test_equals_arithmetic_mean_without_wrap(self):
+        """Without a wrap the result equals np.mean."""
+        angles = np.array([-35.0, -35.0, -20.0, 5.0])
+        result = _mean_angle_deg(angles)
+        assert result == pytest.approx(np.mean(angles), abs=1e-12)
+
+    def test_nan_propagates(self):
+        """NaN propagates as with np.mean."""
+        assert np.isnan(_mean_angle_deg(np.array([10.0, np.nan])))
 
 
 class TestParseTimeStringToSeconds:

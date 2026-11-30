@@ -20,6 +20,7 @@ from astropy.io import fits
 
 from ales_nrm.io.read_fits import read_cubes
 from ales_nrm.utilities import (
+    _mean_angle_deg,
     _parse_time_string_to_seconds,
     _parse_timestamps_to_seconds,
     _resolve_day_offsets,
@@ -182,8 +183,8 @@ class ObservingBlock:
             in degrees, one per frame (or per stacked cube after
             stacking). Extracted from the ``LBT_PARA`` FITS
             header keyword. ``None`` before ``load()`` is called.
-            After stacking, contains the arithmetic mean
-            parallactic angle of each stacking group.
+            After stacking, contains the mean parallactic angle of
+            each stacking group, unwrapped across ±180°.
         altitudes: 1D numpy array of telescope altitudes in
             degrees, one per frame (or per stacked cube after
             stacking). Extracted from the ``LBT_ALT`` FITS header
@@ -716,7 +717,7 @@ class ObservingBlock:
             new_file_numbers[g] = group_fnums[0]
             new_headers.append(self.headers[indices[0]])
             stacking_groups.append(group_fnums.copy())
-            new_parallactic_angles[g] = np.mean(
+            new_parallactic_angles[g] = _mean_angle_deg(
                 self.parallactic_angles[indices]
             )
             new_altitudes[g] = np.mean(self.altitudes[indices])

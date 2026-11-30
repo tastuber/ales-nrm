@@ -59,6 +59,32 @@ def rotate_points_2d(
     return rotated
 
 
+def _mean_angle_deg(angles: np.ndarray) -> float:
+    """Return the mean of angles that may cross +/-180 deg.
+
+    Each angle is replaced by its difference to the first angle,
+    wrapped to [-180, 180), and the arithmetic mean is taken. For
+    angles without a wrap this equals ``np.mean`` up to rounding.
+    The angles must span less than 180 deg. NaN propagates.
+
+    Args:
+        angles: Non-empty 1D array of angles in degrees.
+
+    Returns:
+        Mean angle in degrees, in (-180, 180] if it had to be
+        wrapped; otherwise unchanged.
+    """
+    a = np.asarray(angles, dtype=float)
+    ref = float(a[0])
+    diff = (a - ref + 180.0) % 360.0 - 180.0
+    mean = ref + float(np.mean(diff))
+    if mean > 180.0:
+        mean -= 360.0
+    elif mean <= -180.0:
+        mean += 360.0
+    return mean
+
+
 def _parse_time_string_to_seconds(time_str: str) -> float:
     """Parse a UT time string to seconds past midnight.
 

@@ -7,6 +7,7 @@ import numpy as np
 
 from ales_nrm.utilities import (
     _compute_mean_mjd,
+    _mean_angle_deg,
     _split_valid_timestamps,
     rotate_points_2d,
 )
@@ -404,7 +405,7 @@ class Observables:
             ValueError: If ``block.observation_date`` is set but the
                 block has no valid timestamps.
         """
-        mean_para_angle = float(np.mean(block.parallactic_angles))
+        mean_para_angle = _mean_angle_deg(block.parallactic_angles)
 
         # Build stations from Hole objects
         stations = [
