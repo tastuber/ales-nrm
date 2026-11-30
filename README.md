@@ -12,7 +12,10 @@ wavelength.
 
 ## Installation
 
-I strongly recommend to execute the following steps in a virtual environment.\
+I strongly recommend to execute the following steps in a virtual environment.
+The SAMpy and development installs below use dependency groups (`--group`),
+which require pip ≥ 25.1 (to upgrade, run:
+`python -m pip install --upgrade pip`).\
 Execute in console:
 
 ```
@@ -25,10 +28,21 @@ cd ales-nrm
 pip install .
 ```
 
+### SAMpy (required for observable extraction)
+
+Extracting observables requires [SAMpy](https://github.com/jordan-stone/SAMpy).
+It is installed from GitHub at a tested commit. This requires `git`.
+```
+pip install . --group sampy
+```
+Without SAMpy, all other functionality works.
+
 ### Development installation
 ```
-pip install -e . --group=dev
+pip install -e . --group dev --group sampy
 ```
+Omit `--group sampy` to develop without SAMpy, and deselect the
+SAMpy tests with `pytest -m "not sampy"`.
 
 ## Status
 

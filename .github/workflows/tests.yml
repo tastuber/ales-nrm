@@ -55,7 +55,7 @@ jobs:
       - name: Install package with SAMpy and dev dependencies
         run: |
           python -m pip install --upgrade pip
-          pip install '.[sampy]' --group dev
+          pip install . --group dev --group sampy
 
       - name: Run tests
         run: pytest --cov=ales_nrm
