@@ -13,6 +13,7 @@ from typing import TYPE_CHECKING
 import numpy as np
 
 from ales_nrm.observables import Observables
+from ales_nrm.sampy_interface._install import sampy_import_error
 
 if TYPE_CHECKING:
     from ales_nrm.nrm.mask import NRMMask
@@ -115,10 +116,7 @@ def extract_observables(
     try:
         import sampy.analysis
     except ImportError as exc:
-        raise ImportError(
-            "SAMpy is required for extract_observables. "
-            "Install with: pip install ales_nrm[sampy]"
-        ) from exc
+        raise sampy_import_error("extract_observables") from exc
 
     if not block.is_loaded:
         raise RuntimeError(

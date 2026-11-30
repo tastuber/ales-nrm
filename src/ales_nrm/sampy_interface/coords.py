@@ -13,6 +13,7 @@ from pathlib import Path
 import numpy as np
 
 from ales_nrm.nrm.mask import ALES_PIXEL_SCALE_ARCSEC, NRMMask
+from ales_nrm.sampy_interface._install import sampy_import_error
 
 
 def _convert_mask_to_sampy(
@@ -341,10 +342,7 @@ def setup_sampy_coords(
     try:
         import sampy.mask
     except ImportError as exc:
-        raise ImportError(
-            "SAMpy is required for setup_sampy_coords. "
-            "Install with: pip install ales_nrm[sampy]"
-        ) from exc
+        raise sampy_import_error("setup_sampy_coords") from exc
 
     import matplotlib.pyplot as plt
 

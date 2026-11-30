@@ -16,6 +16,7 @@ from typing import TYPE_CHECKING
 import numpy as np
 
 from ales_nrm.observables import Observables
+from ales_nrm.sampy_interface._install import sampy_import_error
 from ales_nrm.utilities import _get_calibration_times
 
 if TYPE_CHECKING:
@@ -190,10 +191,7 @@ def calibrate_block(
     try:
         from sampy.calibration import polynomial_calibrate
     except ImportError as exc:
-        raise ImportError(
-            "SAMpy is required for calibration. "
-            "Install with: pip install ales_nrm[sampy]"
-        ) from exc
+        raise sampy_import_error("calibration") from exc
 
     if not cal_blocks:
         raise ValueError("At least one calibrator block is required.")
