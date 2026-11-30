@@ -178,12 +178,14 @@ def calibrate_block(
         ``vis2_err``, ``t3phi``, ``t3phi_err``, and flags
         populated. Complex visibility fields are None.
 
-    ValueError: If no calibrators provided, blocks lack
-        required extractions, or wavelengths don't match, or,
-        for ``poly_order >= 1``, block times are unavailable
-        or cannot be ordered across midnight.
-    TypeError: For ``poly_order >= 1``, if a block has no
-        timestamps.
+    Raises:
+        ImportError: If SAMpy is not installed.
+        ValueError: If no calibrators provided, blocks lack
+            required extractions, or wavelengths don't match, or,
+            for ``poly_order >= 1``, block times are unavailable
+            or cannot be ordered across midnight.
+        TypeError: For ``poly_order >= 1``, if a block has no
+            timestamps.
     """
     try:
         from sampy.calibration import polynomial_calibrate
