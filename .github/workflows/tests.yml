@@ -59,3 +59,30 @@ jobs:
 
       - name: Run tests
         run: pytest --cov=ales_nrm
+
+  build:
+    name: Build and check distributions
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+
+      - name: Build sdist and wheel
+        run: |
+          python -m pip install --upgrade pip build twine
+          python -m build
+
+      - name: Check metadata
+        run: twine check --strict dist/*
+
+      - name: Import all modules without SAMpy
+        run: |
+          pip install dist/*.whl
+          python -c "import importlib, pkgutil, ales_nrm; [importlib.import_module(m.name) for m in pkgutil.walk_packages(ales_nrm.__path__, 'ales_nrm.')]"
