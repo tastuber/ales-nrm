@@ -16,7 +16,7 @@ Execute in console:
 
 ```
 git clone https://github.com/tastuber/ales-nrm.git
-cd ales_nrm
+cd ales-nrm
 ```
 
 ### User installation
