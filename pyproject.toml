@@ -62,9 +62,9 @@ dev = [
 ]
 
 [project.urls]
-Homepage = "https://github.com/yourusername/ales-nrm"
-Repository = "https://github.com/yourusername/ales-nrm.git"
-Issues = "https://github.com/yourusername/ales-nrm/issues"
+Homepage = "https://github.com/tastuber/ales-nrm"
+Repository = "https://github.com/tastuber/ales-nrm.git"
+Issues = "https://github.com/tastuber/ales-nrm/issues"
 
 [tool.setuptools_scm]
 version_file = "src/ales_nrm/_version.py"
