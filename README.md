@@ -5,8 +5,9 @@ Data reduction pipeline for LMIRCam/ALES non-redundant aperture masking
 
 ## Prerequisites
 
-Currently, the pipeline requires reduced image cubes from the ALES pipeline,
-thus fits files with the three dimensions spatial $\times$ spatial $\times$
+Currently, the pipeline requires reduced image cubes from the ALES
+[`nales`](https://github.com/jordan-stone/nales) pipeline,
+thus fits files with the three dimensions spatial × spatial ×
 wavelength.
 
 ## Installation
