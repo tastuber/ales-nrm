@@ -148,13 +148,13 @@ def read_cube(
         filepath: Path to the FITS file (.fits or .fits.gz).
 
     Returns:
-        A tuple of ``(cube, wavelengths, header)`` where:
-            - ``cube`` is a 3D numpy array with square spatial shape
-              ``(n_wavelengths, n_out, n_out)`` where ``n_out`` is odd
-              and ``>= max(ny, nx)``.
-            - ``wavelengths`` is a 1D numpy array of wavelengths in
-              microns.
-            - ``header`` is the full FITS header.
+        A tuple of ``(cube, wavelengths, header)`` where
+
+        - ``cube`` is a 3D numpy array with square spatial shape
+          ``(n_wavelengths, n_out, n_out)`` where ``n_out`` is odd and
+          ``>= max(ny, nx)``.
+        - ``wavelengths`` is a 1D numpy array of wavelengths in microns.
+        - ``header`` is the full FITS header.
 
     Raises:
         FileNotFoundError: If the file does not exist.
@@ -288,15 +288,16 @@ def read_cubes(
             ``'cube_lm_'``.
 
     Returns:
-        A tuple of ``(cubes, wavelengths, headers, file_numbers)`` with:
-            - ``cubes`` is a 4D numpy array with shape
-              ``(n_files, n_wavelengths, ny, nx)``.
-            - ``wavelengths`` is a 1D numpy array of wavelengths in
-              microns (from the first file).
-            - ``headers`` is a list of FITS headers.
-            - ``file_numbers`` is a 1D integer numpy array of the
-              running file number extracted from each filename, in the
-              same order as the first axis of ``cubes``.
+        A tuple of ``(cubes, wavelengths, headers, file_numbers)`` where
+
+        - ``cubes`` is a 4D numpy array with shape
+          ``(n_files, n_wavelengths, ny, nx)``.
+        - ``wavelengths`` is a 1D numpy array of wavelengths in microns
+          (from the first file).
+        - ``headers`` is a list of FITS headers.
+        - ``file_numbers`` is a 1D integer numpy array of the running
+          file number extracted from each filename, in the same order as
+          the first axis of ``cubes``.
 
     Raises:
         FileNotFoundError: If the directory does not exist or no files

@@ -61,16 +61,16 @@ def find_mask_rotation_angle(
     the rotation sign, here, the output is negated so
     it can be passed directly to
     ``NRMMask.from_bundled(angle_deg=...)`` or
-     ``NRMMask.from_file(angle_deg=...)``.
+    ``NRMMask.from_file(angle_deg=...)``.
 
     Args:
         power_spectra: Power spectrum array. Accepted shapes:
-            - ``(ny, nx)`` — single frame, single
-              wavelength
-            - ``(n_wavelengths, ny, nx)`` — single
-              frame, multiple wavelengths
-            - ``(n_files, n_wavelengths, ny, nx)`` —
-              multiple frames, multiple wavelengths
+
+            - ``(ny, nx)``: single frame, single wavelength
+            - ``(n_wavelengths, ny, nx)``: single frame, multiple
+              wavelengths
+            - ``(n_files, n_wavelengths, ny, nx)``: multiple frames,
+              multiple wavelengths
         mask: NRMMask instance with hole and baseline
             geometry.
         wavelengths: 1D array or float of wavelengths in microns,
@@ -88,7 +88,7 @@ def find_mask_rotation_angle(
             only perform Step A for a quick-look result.
 
     Returns:
-        Dictionary with keys:
+        Dictionary with the following keys.
 
         - ``"angle_deg"``: Best-fit rotation angle in degrees.
             (float). This value can be passed directly to

@@ -464,8 +464,8 @@ class NRMMask:
     ) -> np.ndarray:
         """Compute synthetic power spectrum showing splodges.
 
-        This is |FFT(PSF)|^2, which shows the
-        autocorrelation of the mask and reveals the
+        This is the squared absolute of the PSF's Fourier transform,
+        which shows the autocorrelation of the mask and reveals the
         splodge positions.
 
         Args:

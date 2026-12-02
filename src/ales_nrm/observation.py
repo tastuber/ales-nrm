@@ -174,9 +174,10 @@ class ObservingBlock:
             ``compute_complex_visibilities()`` is called.
         power_spectra: 4D numpy array of shape
             ``(n_files, n_wavelengths, n_fft, n_fft)`` containing the
-            power spectrum (|FFT|^2) for each frame and wavelength,
-            zero-padded to ``n_fft`` pixels per axis, with zero
-            frequency at center. ``None`` before
+            power spectrum (squared absolute of the PSF's Fourier
+            transform) for each frame and wavelength, zero-padded to
+            ``n_fft`` pixels per axis, with zero frequency at center.
+            ``None`` before
             ``compute_complex_visibilities(compute_power=True)`` or
             ``compute_power_spectra()`` are called.
         parallactic_angles: 1D numpy array of parallactic angles
@@ -291,9 +292,9 @@ class ObservingBlock:
     def _validate_loaded_files(self) -> None:
         """Check loaded files against the expected file range.
 
-        Issues warnings if the number of loaded files does not match
-        the expected count from ``file_range``, or if any expected
-        file numbers are missing.
+        Issues warnings if the number of loaded files does not match the
+        expected count from ``file_range``, or if any expected file
+        numbers are missing.
 
         This method is called automatically by ``load()`` and does
         nothing if ``file_range`` is ``None``.
@@ -836,7 +837,8 @@ class ObservingBlock:
                 to odd via ``ensure_odd`` to guarantee a unique center
                 pixel. Default is 501.
             compute_power: If True (default), also compute and store the
-                power spectrum as |FFT|^2.
+                power spectrum as the squared absolute of the PSF's
+                Fourier transform.
 
         Raises:
             RuntimeError: If data has not been loaded.
@@ -971,27 +973,17 @@ class ObservingBlock:
             backend: Extraction backend name. Currently
                 supported: ``'sampy'``.
             **backend_kwargs: Backend-specific keyword arguments passed
-                directly to the backend extraction function.
-
-        Backend-specific kwargs for ``backend='sampy'``:
-            mask_dirs (dict[float, Path]): Required. Mapping
-                wavelength (µm) → SAMpy mask coordinate directory.
-                Typically the return value of ``setup_sampy_coords``.
-            extract_cp (bool): Extract closure phases. Default True.
-            extract_vis2 (bool): Extract squared visibilities.
-                Default True.
-            extract_compl_vis (bool): Extract complex visibilities.
-                Default True.
-            wl_indices (tuple[int, int] | None): Slice of wavelength
-                channels (start inclusive, stop exclusive).
-                Default None (all).
-            nx (int): FFT grid x-size for SAMpy. Default 501.
-            ny (int): FFT grid y-size for SAMpy. Default 501.
-            display (bool): Show SAMpy diagnostic plots. Default False.
+                directly to the backend extraction function. For
+                ``backend='sampy'``, ``mask_dirs`` is required. All
+                options are documented on the backend (see below).
 
         Raises:
             RuntimeError: If data has not been loaded.
             ValueError: If backend is not recognized.
+
+        See Also:
+            SAMpy backend, which documents all keyword arguments:
+            :func:`ales_nrm.sampy_interface.extract.extract_observables`
         """
         if not self.is_loaded:
             raise RuntimeError(
@@ -1088,25 +1080,22 @@ class ObservingBlock:
             scatter_label: Label under which to find
                 observables on each scatter block. Default
                 ``'raw'``.
-            **backend_kwargs: Backend-specific keyword
-                arguments passed directly to the backend
-                calibration function.
+            **backend_kwargs: Backend-specific options, passed
+                directly to the backend calibration function. Only
+                the options listed under Keyword Args are accepted.
 
-        Backend-specific kwargs for ``backend='sampy'``:
-            poly_order (int): Polynomial order for temporal
-                calibration. 0 = constant, 1 = linear,
-                2 = quadratic, 3 = cubic, etc.
-                Default 1.
-            display (bool): Show SAMpy calibration diagnostic
-                plots. Default False.
-            suppress_sampy_prints (bool): If True (default),
-                suppress stdout print statements from SAMpy's
-                ``polynomial_calibrate``.
-
-        Backend-specific kwargs for ``backend='native'``:
-            method (str): Calibration model. ``'constant'``
-                (zeroth-order) or ``'linear'`` (first-order).
-                Default ``'constant'``.
+        Keyword Args:
+            poly_order (int): ``backend='sampy'`` only. Polynomial order
+                for temporal calibration. 0 = constant, 1 = linear,
+                2 = quadratic, 3 = cubic, etc. Default 1.
+            display (bool): ``backend='sampy'`` only. Show SAMpy
+                calibration diagnostic plots. Default False.
+            suppress_sampy_prints (bool): ``backend='sampy'`` only. If
+                True (default), suppress stdout print statements from
+                SAMpy's ``polynomial_calibrate``.
+            method (str): ``backend='native'`` only. Calibration model.
+                ``'constant'`` (zeroth-order) or ``'linear'``
+                (first-order). Default ``'constant'``.
 
         Raises:
             RuntimeError: If this block has not been loaded.
@@ -1115,6 +1104,12 @@ class ObservingBlock:
                 ``calibrate`` is an empty set, or if
                 ``scatter_blocks`` is used with a non-native
                 backend.
+
+        See Also:
+            Backend functions with full parameter documentation:
+            :func:`ales_nrm.sampy_interface.calibrate.calibrate_block`
+            (SAMpy) and :func:`ales_nrm.calibrate.calibrate_block`
+            (native).
         """
         if not self.is_loaded:
             raise RuntimeError(
@@ -1560,16 +1555,10 @@ class ObservingSequence:
             **backend_kwargs: Backend-specific keyword arguments passed
                 to each block's ``extract_observables()`` method.
 
-        Backend-specific kwargs for ``backend='sampy'``:
-            mask_dirs (dict[float, Path]): Required. Mapping
-                wavelength (µm) → SAMpy mask coordinate directory.
-            extract_cp (bool): Default True.
-            extract_vis2 (bool): Default True.
-            extract_compl_vis (bool): Default True.
-            wl_indices (tuple[int, int] | None): Default None (all).
-            nx (int): Default 501.
-            ny (int): Default 501.
-            display (bool): Default False.
+        See Also:
+            :meth:`ObservingBlock.extract_observables`, and the SAMpy
+            backend, which documents all keyword arguments:
+            :func:`ales_nrm.sampy_interface.extract.extract_observables`
         """
         logger.info(
             "Extracting observables for all %d blocks "

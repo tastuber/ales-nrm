@@ -259,13 +259,12 @@ def center_cubes(
             shift is applied to all slices in the group.
 
     Returns:
-        Tuple of ``(centered_cubes, shifts)`` where:
-            - ``centered_cubes`` has the same shape and
-              dtype as the input.
-            - ``shifts`` is a 3D array of shape
-              ``(n_frames, n_wavelengths, 2)`` containing
-              the ``(dy, dx)`` shift applied to each
-              frame and wavelength slice.
+        Tuple of ``(centered_cubes, shifts)`` where
+
+        - ``centered_cubes`` has the same shape and dtype as the input.
+        - ``shifts`` is a 3D array of shape
+          ``(n_frames, n_wavelengths, 2)`` containing the ``(dy, dx)``
+          shift applied to each frame and wavelength slice.
 
     Raises:
         ValueError: If the input is not 4-dimensional or

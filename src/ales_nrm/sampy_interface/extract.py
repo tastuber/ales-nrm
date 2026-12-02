@@ -91,19 +91,16 @@ def extract_observables(
             during extraction. Default is False.
 
     Returns:
-        Dict with keys:
-            - ``'wavelengths'``: 1D array of selected
-              wavelengths (µm).
-            - ``'cp'``: dict mapping each wavelength
-              float to the SAMpy CP result dict. Only
-              present if ``extract_cp`` is True.
-            - ``'vis2'``: dict mapping each wavelength
-              float to the SAMpy VIS2 result dict.
-              Only present if ``extract_vis2`` is True.
-            - ``'compl_vis'``: dict mapping each
-              wavelength float to the SAMpy complex
-              visibility result dict. Only present if
-              ``extract_compl_vis`` is True.
+        Dict with the keys
+
+        - ``'wavelengths'``: 1D array of selected wavelengths (µm).
+        - ``'cp'``: dict mapping each wavelength float to the SAMpy CP
+          result dict. Only present if ``extract_cp`` is True.
+        - ``'vis2'``: dict mapping each wavelength float to the SAMpy
+          VIS2 result dict. Only present if ``extract_vis2`` is True.
+        - ``'compl_vis'``: dict mapping each wavelength float to the
+          SAMpy complex visibility result dict. Only present if
+          ``extract_compl_vis`` is True.
 
     Raises:
         ImportError: If SAMpy is not installed.
