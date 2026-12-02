@@ -21,6 +21,10 @@ src/ales_nrm/_version.py
 /build/
 /dist/
 
+# Documentation build output
+docs/_build/
+docs/api/
+
 # Data files
 *.fits
 *.fits.gz

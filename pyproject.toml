@@ -49,6 +49,8 @@ lint = [
 docs = [
     "sphinx>=7.0",
     "sphinx-rtd-theme>=2.0",
+    "sphinx-autoapi>=3.0",
+    "myst-parser>=3.0",
 ]
 sampy = [
     "sampy-ami @ git+https://github.com/jordan-stone/SAMpy.git@d3dfa08b4d4c113a857298b1d8510f472c169f5d",

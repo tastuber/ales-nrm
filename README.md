@@ -1,5 +1,7 @@
 # ales-nrm
 
+<!-- docs-intro-start -->
+
 Data reduction pipeline for LMIRCam/ALES non-redundant aperture masking
 (NRM) observations at the Large Binocular Telescope Interferometer (LBTI).
 
@@ -10,7 +12,11 @@ Currently, the pipeline requires reduced image cubes from the ALES
 thus fits files with the three dimensions spatial × spatial ×
 wavelength.
 
+<!-- docs-intro-end -->
+
 ## Installation
+
+<!-- docs-install-start -->
 
 I strongly recommend to execute the following steps in a virtual environment.
 The SAMpy and development installs below use dependency groups (`--group`),
@@ -44,13 +50,19 @@ pip install -e . --group dev --group sampy
 Omit `--group sampy` to develop without SAMpy, and deselect the
 SAMpy tests with `pytest -m "not sampy"`.
 
+<!-- docs-install-end -->
+
 ## Status
+
+<!-- docs-citation-start -->
 
 The project is in early development. If you would like to get involved, please contact [the owner](mailto:tstuber@arizona.edu).
 
 ## Citation
 
 If you use this package in your research, please cite the SPIE proceedings paper of [Stuber et al. 2026](https://www.spiedigitallibrary.org/conference-proceedings-of-spie/14148/141480E/Spectrally-dispersed-non-redundant-aperture-masking-interferometry-in-the-thermal/10.1117/12.3103092.full).
+
+<!-- docs-citation-end -->
 
 ## Further reading
 
