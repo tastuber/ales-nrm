@@ -19,6 +19,7 @@ src/ales_nrm/_version.py
 
 # Build artifacts
 /build/
+/dist/
 
 # Data files
 *.fits
