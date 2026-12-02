@@ -63,6 +63,7 @@ dev = [
 
 [project.urls]
 Homepage = "https://github.com/tastuber/ales-nrm"
+Documentation = "https://ales-nrm.readthedocs.io"
 Repository = "https://github.com/tastuber/ales-nrm.git"
 Issues = "https://github.com/tastuber/ales-nrm/issues"
 
