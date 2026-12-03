@@ -52,6 +52,11 @@ SAMpy tests with `pytest -m "not sampy"`.
 
 <!-- docs-install-end -->
 
+## Documentation
+
+Find the API documentation
+[here](https://ales-nrm.readthedocs.io/en/latest/index.html).
+
 ## Status
 
 <!-- docs-citation-start -->
